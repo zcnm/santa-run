@@ -178,7 +178,12 @@ export default function Game() {
     addEventListener("keydown", kd);
     addEventListener("keyup", ku);
 
-    const tick = () => {
+    // Game logic advances in fixed 1/60s steps of real time, so 120Hz+ screens don't run it faster.
+    const update = () => {
+      for (const f of snow) {
+        f.y = (f.y + f.r * 0.5) % H;
+        f.x = (f.x - (s.started && !s.over ? s.speed * 0.3 : 0.3) + W) % W;
+      }
       const { jump, duck } = input.current;
       if (!s.started || s.over) {
         if (jump && nameRef.current) {
@@ -222,19 +227,23 @@ export default function Game() {
         }
         s.ducking = ducking;
       }
+    };
+
+    const STEP = 1000 / 60;
+    let lastTime = performance.now(), behind = 0;
+    const frame = (now) => {
+      behind = Math.min(behind + now - lastTime, STEP * 5); // cap catch-up after a hidden tab or a hitch
+      lastTime = now;
+      while (behind >= STEP) { update(); behind -= STEP; }
       draw();
-      raf = requestAnimationFrame(tick);
+      raf = requestAnimationFrame(frame);
     };
 
     const draw = () => {
       ctx.fillStyle = "#0b1a33";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = "#fff";
-      for (const f of snow) {
-        f.y = (f.y + f.r * 0.5) % H;
-        f.x = (f.x - (s.started && !s.over ? s.speed * 0.3 : 0.3) + W) % W;
-        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill();
-      }
+      for (const f of snow) { ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); }
       ctx.fillStyle = "#e8f0ff";
       ctx.fillRect(0, GROUND, W, H - GROUND);
 
@@ -262,7 +271,7 @@ export default function Game() {
       ctx.textAlign = "left";
     };
 
-    tick();
+    raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); removeEventListener("keydown", kd); removeEventListener("keyup", ku); };
   }, []);
 
