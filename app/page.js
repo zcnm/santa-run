@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 const W = 800, H = 300, GROUND = 260;
 const PLAYER_X = 40, PLAYER_W = 130, STAND_H = 44, DUCK_H = 24;
-const GRAVITY = 0.6, JUMP_V = -14;
+const GRAVITY = 0.726, JUMP_V = -14.6; // jump height = v²/2g ≈ 140px; Krampus must stay taller than that to be unjumpable
 
 const hits = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
@@ -14,7 +14,7 @@ const KRAMPUS_Y = GROUND - 176;
 // the peak of a jump (hitbox bottom reaches ~GROUND-165 with JUMP_V -14) so you can't jump him.
 const krampus = () => ({ kind: "krampus", x: W, y: KRAMPUS_Y, w: 120, h: 150, vx: KRAMPUS_VX });
 const chimney = () => {
-  const h = 28 + Math.random() * 24;
+  const h = 32 + Math.random() * 26;
   return { kind: "chimney", x: W, y: GROUND - h, w: 24 + Math.random() * 8, h };
 };
 
@@ -164,7 +164,7 @@ export default function Game() {
     let best = Number(localStorage.getItem("santa-best")) || 0;
     const snow = Array.from({ length: 60 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2 }));
 
-    const reset = () => (s = { y: GROUND - STAND_H, vy: 0, t: 0, obstacles: [], speed: 5, score: 0, next: 90, over: false, started: false });
+    const reset = () => (s = { y: GROUND - STAND_H, vy: 0, t: 0, obstacles: [], speed: 6, score: 0, next: 90, over: false, started: false });
     reset();
 
     const keys = (e, down) => {
@@ -199,14 +199,14 @@ export default function Game() {
         if (s.y === GROUND - STAND_H) s.vy = 0;
 
         s.t++;
-        s.speed = Math.min(s.speed + 0.001, 11);
+        s.speed = Math.min(s.speed + 0.0015, 12);
         s.score += s.speed / 60;
         const last = s.obstacles.at(-1);
         // a planned Krampus holds off (s.next stays <= 0) until there's room behind the last obstacle
         if (--s.next <= 0 && !(s.krampusNext && last && last.x + last.w > W - krampusRoom(s.speed))) {
           s.obstacles.push(s.krampusNext ? krampus() : chimney());
-          s.next = 75 + Math.random() * 70;
-          s.krampusNext = s.t > 480 && Math.random() < 0.25; // t is frames: 480 ≈ 8s at 60fps
+          s.next = 70 + Math.random() * 60;
+          s.krampusNext = s.t > 480 && Math.random() < 0.3; // t is frames: 480 ≈ 8s at 60fps
         }
         for (const o of s.obstacles) {
           o.x -= s.speed + (o.vx || 0);
