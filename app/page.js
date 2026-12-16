@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const W = 800, H = 300, GROUND = 260;
 const PLAYER_X = 40, PLAYER_W = 130, STAND_H = 44, DUCK_H = 24;
@@ -137,6 +137,26 @@ function drawKrampus(ctx, x, y, w, h, t) {
 export default function Game() {
   const canvasRef = useRef(null);
   const input = useRef({ jump: false, duck: false });
+  const [name, setName] = useState(null);
+  const [draft, setDraft] = useState("");
+  const [result, setResult] = useState(null); // null | "saving" | "error" | { rank, total, best, top }
+  const nameRef = useRef(null);
+  nameRef.current = name;
+
+  useEffect(() => setDraft(localStorage.getItem("santa-name") ?? ""), []);
+
+  const gameOver = async (score) => {
+    setResult("saving");
+    try {
+      const res = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nameRef.current, score }) });
+      if (!res.ok) throw new Error(res.status);
+      setResult(await res.json());
+    } catch {
+      setResult("error");
+    }
+  };
+  const gameOverRef = useRef(gameOver);
+  gameOverRef.current = gameOver;
 
   useEffect(() => {
     const ctx = canvasRef.current.getContext("2d");
@@ -148,6 +168,7 @@ export default function Game() {
     reset();
 
     const keys = (e, down) => {
+      if (e.target instanceof HTMLInputElement) return; // let Space/W/S type into the name field
       if (["Space", "ArrowUp", "KeyW"].includes(e.code)) input.current.jump = down;
       else if (["ArrowDown", "KeyS"].includes(e.code)) input.current.duck = down;
       else return;
@@ -160,7 +181,11 @@ export default function Game() {
     const tick = () => {
       const { jump, duck } = input.current;
       if (!s.started || s.over) {
-        if (jump) { if (s.over) reset(); s.started = true; input.current.jump = false; }
+        if (jump && nameRef.current) {
+          if (s.over) { reset(); setResult(null); }
+          s.started = true;
+          input.current.jump = false;
+        }
       } else {
         const onGround = s.y >= GROUND - STAND_H;
         if (jump && onGround) s.vy = JUMP_V;
@@ -193,6 +218,7 @@ export default function Game() {
           s.over = true;
           best = Math.max(best, Math.floor(s.score));
           localStorage.setItem("santa-best", best);
+          gameOverRef.current(Math.floor(s.score));
         }
         s.ducking = ducking;
       }
@@ -231,7 +257,7 @@ export default function Game() {
       ctx.textAlign = "right";
       ctx.fillText(`HI ${String(best).padStart(5, "0")}  ${String(Math.floor(s.score)).padStart(5, "0")}`, W - 10, 28);
       ctx.textAlign = "center";
-      if (!s.started) ctx.fillText("Press SPACE / tap JUMP to start", W / 2, 110);
+      if (!s.started) ctx.fillText(nameRef.current ? "Press SPACE / tap JUMP to start" : "Enter your name below to play", W / 2, 110);
       if (s.over) ctx.fillText("GAME OVER - press SPACE / tap JUMP to restart", W / 2, 110);
       ctx.textAlign = "left";
     };
@@ -251,6 +277,44 @@ export default function Game() {
     <main style={{ maxWidth: W, margin: "40px auto", padding: "0 12px" }}>
       <h1 style={{ textAlign: "center" }}>🎄 Santa Run 🎄</h1>
       <canvas ref={canvasRef} width={W} height={H} aria-label="Santa Run game" style={{ width: "100%", borderRadius: 8 }} />
+      {!name && (
+        <form
+          style={{ display: "flex", gap: 12, margin: "16px 0" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const n = draft.trim();
+            if (!n) return;
+            localStorage.setItem("santa-name", n);
+            setName(n);
+            e.target.querySelector("input").blur(); // so Space starts the game instead of typing
+          }}
+        >
+          <label style={{ flex: 1, display: "flex", gap: 8, alignItems: "center" }}>
+            Your name
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={20} required autoFocus style={{ flex: 1, padding: 10, fontSize: 16, borderRadius: 6, border: "none" }} />
+          </label>
+          <button type="submit" style={{ ...btn, flex: "none" }}>Play</button>
+        </form>
+      )}
+      {result && (
+        <section aria-live="polite" style={{ background: "#13284d", borderRadius: 8, padding: "12px 20px", margin: "16px 0" }}>
+          {result === "saving" && <p>Saving your score…</p>}
+          {result === "error" && <p>Couldn&apos;t reach the leaderboard. Your score wasn&apos;t saved.</p>}
+          {typeof result === "object" && (
+            <>
+              <h2 style={{ margin: "4px 0" }}>You&apos;re #{result.rank} of {result.total}</h2>
+              <p style={{ margin: "4px 0", opacity: 0.8 }}>Your best: {result.best}</p>
+              <ol style={{ paddingLeft: 24 }}>
+                {result.top.map((e) => (
+                  <li key={e.name} style={e.name === name ? { color: "#ffd54f", fontWeight: "bold" } : undefined}>
+                    {e.name} — {e.score}
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </section>
+      )}
       <p style={{ textAlign: "center", opacity: 0.8 }}>Jump chimneys: Space / ↑ · Duck Krampus: ↓</p>
       <div style={{ display: "flex", gap: 12 }}>
         <button style={btn} {...hold("jump")}>Jump</button>
